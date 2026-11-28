@@ -7,6 +7,7 @@
 <meta name="description" content="Catorce cócteles granizados de Armenia compiten en Cóctel Master 2026. Explora cada copa y vota por tu favorito.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="image" href="cutouts/boukha-zo.webp" fetchpriority="high">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -80,7 +81,7 @@
 
   /* sombra de piso que "respira" con la flotación */
   .obj .floor{position:absolute;left:18%;right:18%;bottom:-4%;height:10%;border-radius:50%;
-    background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,.18) 60%,transparent);filter:blur(5px);
+    background:radial-gradient(closest-side,rgba(0,0,0,.45),rgba(0,0,0,.16) 55%,transparent);
     animation:floor 5.2s ease-in-out infinite;animation-delay:var(--dl,0s)}
   .obj .bob{position:absolute;inset:0;animation:bob 5.2s ease-in-out infinite;animation-delay:var(--dl,0s)}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4%)}}
@@ -100,6 +101,17 @@
   .obj .spec{transform:translateZ(3px);mix-blend-mode:screen;opacity:.75;
     background:linear-gradient(100deg,transparent calc(24% + var(--sp,0%)),rgba(255,255,255,.6) calc(31% + var(--sp,0%)),rgba(255,255,255,.12) calc(36% + var(--sp,0%)),transparent calc(42% + var(--sp,0%)))}
   .obj:not(.p0) .vol,.obj:not(.p0) .spec{display:none}
+  /* Rendimiento: las copas invisibles no animan, y nada anima si el escenario no se ve */
+  .obj.hid .bob,.obj.hid .floor,.obj.pm2 .bob,.obj.pm2 .floor,.obj.pp2 .bob,.obj.pp2 .floor{animation:none}
+  .obj.hid .floor{display:none}
+  .stage.off *,.stage.off::after,.marquee.off .track{animation-play-state:paused!important}
+  /* Modo ligero (celulares / equipos modestos): sin desenfoques ni mezclas de capa costosas */
+  .lite .stage::after{display:none}
+  .lite .ice,.lite .ice::after{backdrop-filter:none;-webkit-backdrop-filter:none;filter:none!important}
+  .lite .ice{background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 45%,rgba(255,255,255,.26));box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 14px 22px -12px rgba(0,0,0,.3)}
+  .lite .obj.pm1,.lite .obj.pp1{--f:none}
+  .lite .obj .rig{will-change:auto}
+  .lite .obj.p0 .rig{will-change:transform}
   .obj .vtag{position:absolute;top:4%;right:2%;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;border-radius:999px;background:var(--on);color:var(--c);transform:translateZ(40px) rotate(6deg)}
 
   /* cubos de hielo de vidrio en distintas profundidades */
@@ -508,6 +520,10 @@ const N = COCKTAILS.length;
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2,"0");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* Modo ligero: pantallas táctiles o equipos con pocos núcleos / poca memoria */
+const lite = matchMedia("(hover: none), (pointer: coarse), (max-width: 900px)").matches
+  || (navigator.hardwareConcurrency||8) <= 4 || (navigator.deviceMemory||8) <= 4;
+if(lite) document.documentElement.classList.add("lite");
 const store = {
   get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
   set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} },
@@ -521,13 +537,13 @@ const state = {
 
 /* ---------- Deck (todas las tarjetas, posicionadas por distancia circular) ---------- */
 const deck = $("#deck");
-const SLABS = 7;   // capas de grosor
+const SLABS = lite ? 3 : 7;   // capas de grosor (menos en móvil, más separadas: mismo grosor visual)
 deck.innerHTML = COCKTAILS.map(c=>`
   <div class="obj hid" data-id="${c.id}" role="group" aria-label="${c.name}" style="--m:url('${c.cut}');--dl:${-(c.id*0.7)%5}s">
     <div class="floor"></div>
     <div class="bob"><div class="rig">
-      ${Array.from({length:SLABS},(_,k)=>`<img class="layer slab" style="--k:${SLABS-k}" alt="" data-src="${c.cut}">`).join("")}
-      <img class="layer face" alt="${c.name}" data-src="${c.cut}">
+      ${Array.from({length:SLABS},(_,k)=>`<img class="layer slab" style="--k:${((SLABS-k)*7/SLABS).toFixed(2)}" alt="" decoding="async" data-src="${c.cut}">`).join("")}
+      <img class="layer face" alt="${c.name}" decoding="async" data-src="${c.cut}">
       <div class="vol"></div><div class="spec"></div>
     </div></div>
   </div>`).join("");
@@ -614,14 +630,27 @@ $("#stage").addEventListener("pointerleave", ()=>{ view.pointer = false; });
 const ICES = [ // x%, y%, tamaño, profundidad (negativa = detrás), rotación
   [14,30,64,-.4,18],[80,24,52,-.5,-22],[24,74,46,-.3,34],[70,70,70,.9,12],[88,52,38,1.3,-30],[8,56,30,1.6,40],[58,18,34,-.7,8]
 ];
-const iceEls = ICES.map(([x,y,s,dz,rot],k)=>{
+const iceEls = (lite ? ICES.slice(0,5) : ICES).map(([x,y,s,dz,rot],k)=>{
   const el = document.createElement("span"); el.className = "ice";
   el.style.cssText = `left:${x}%;top:${y}%;--sz:${s}px;--szm:${s/60};--rot:${rot}deg;--iz:${dz>0?7:2};--ib:${dz>1?`blur(${(dz-1)*6+2}px)`:dz<-.45?"blur(1.5px)":"none"}`;
   el.dataset.dz = dz; el.dataset.ph = k*1.3;
   $("#stage").appendChild(el); return el;
 });
 
+/* El bucle 3D solo corre si el escenario está en pantalla, la pestaña visible y la ficha cerrada */
+let stageOn = true, loop3d = 0;
+function wake3d(){ if(!reduce && !loop3d && stageOn && !document.hidden && state.sheet===null) loop3d = requestAnimationFrame(frame3d); }
+new IntersectionObserver(([en])=>{
+  stageOn = en.isIntersecting;
+  $("#stage").classList.toggle("off", !stageOn);
+  wake3d();
+}).observe($("#stage"));
+new IntersectionObserver(([en])=>$("#mq").closest(".marquee")?.classList.toggle("off", !en.isIntersecting)).observe($("#mq"));
+document.addEventListener("visibilitychange", wake3d);
+let lastShade = 0;
 function frame3d(t){
+  loop3d = 0;
+  if(!stageOn || document.hidden || state.sheet!==null) return;
   const idle = !view.pointer;
   const try_ = idle ? Math.sin(t/1700)*16 : view.tx*44;
   const trx  = idle ? Math.sin(t/2300)*4  : -view.ty*14;
@@ -632,17 +661,21 @@ function frame3d(t){
   const rig = cards[state.i].querySelector(".rig");
   rig.style.transform = `rotateY(${ry}deg) rotateX(${view.rx}deg)`;
   // la luz se mueve en sentido contrario al giro → sensación de volumen
-  rig.style.setProperty("--sh", `${(-ry/50*16).toFixed(2)}%`);
-  rig.style.setProperty("--sp", `${(-ry/50*40).toFixed(2)}%`);
+  // mover la luz obliga a repintar las máscaras: en modo ligero solo ~15 veces por segundo
+  if(!lite || t - lastShade > 66){
+    lastShade = t;
+    rig.style.setProperty("--sh", `${(-ry/50*16).toFixed(1)}%`);
+    rig.style.setProperty("--sp", `${(-ry/50*40).toFixed(1)}%`);
+  }
   iceEls.forEach(el=>{
     const dz = +el.dataset.dz, ph = +el.dataset.ph;
     const fx = (idle ? Math.sin(t/1700+ph)*.18 : view.tx) * dz * 60;
     const fy = (idle ? Math.cos(t/2100+ph)*.18 : view.ty) * dz * 40 + Math.sin(t/1400+ph)*8;
-    el.style.setProperty("--px", fx.toFixed(1)+"px"); el.style.setProperty("--py", fy.toFixed(1)+"px");
+    el.style.transform = `translate3d(${fx.toFixed(1)}px,${fy.toFixed(1)}px,0) rotate(var(--rot))`;
   });
-  requestAnimationFrame(frame3d);
+  wake3d();
 }
-if(!reduce) requestAnimationFrame(frame3d);
+wake3d();
 
 /* ---------- Título gigante con ajuste automático ---------- */
 const measureCtx = document.createElement("canvas").getContext("2d");
@@ -745,7 +778,7 @@ let auto = !reduce, t0 = performance.now(), DUR = 5200, rafId;
 function tick(now){
   if(!auto) return;
   const hovering = $("#stage").matches(":hover");
-  if(document.hidden || state.sheet!==null || hovering){ t0 = now - (Number($("#ticks").children[state.i].style.getPropertyValue("--prog"))||0)*DUR; }
+  if(document.hidden || state.sheet!==null || hovering || !stageOn){ t0 = now - (Number($("#ticks").children[state.i].style.getPropertyValue("--prog"))||0)*DUR; }
   const p = Math.min(1,(now-t0)/DUR);
   $("#ticks").children[state.i].style.setProperty("--prog", p);
   if(p>=1){ t0 = now; next(false); }
@@ -808,7 +841,7 @@ function openSheet(k){
   setTimeout(()=>$("#sClose").focus({preventScroll:true}), 60);
 }
 function closeSheet(){
-  state.sheet = null;
+  state.sheet = null; wake3d();
   $("#sheet").classList.remove("on"); $("#scrim").classList.remove("on"); $("#sheet").setAttribute("aria-hidden","true");
   document.body.style.overflow = "";
 }
@@ -861,10 +894,11 @@ function confetti(){
   if(reduce) return;
   const c = COCKTAILS[state.vote], cv = document.createElement("canvas"), x = cv.getContext("2d");
   cv.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:70";
-  cv.width = innerWidth*devicePixelRatio; cv.height = innerHeight*devicePixelRatio; x.scale(devicePixelRatio,devicePixelRatio);
+  const dpr = Math.min(devicePixelRatio||1, lite ? 1.5 : 2);
+  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr; x.scale(dpr,dpr);
   document.body.appendChild(cv);
   const cols = [c.color, c.on, "#ffffff"];
-  const ps = Array.from({length:120},()=>({x:innerWidth/2, y:innerHeight*.55, vx:(Math.random()-.5)*14, vy:-Math.random()*16-6, s:Math.random()*8+4, r:Math.random()*6, vr:(Math.random()-.5)*.3, c:cols[Math.random()*3|0]}));
+  const ps = Array.from({length: lite ? 60 : 120},()=>({x:innerWidth/2, y:innerHeight*.55, vx:(Math.random()-.5)*14, vy:-Math.random()*16-6, s:Math.random()*8+4, r:Math.random()*6, vr:(Math.random()-.5)*.3, c:cols[Math.random()*3|0]}));
   let f=0; (function draw(){
     x.clearRect(0,0,innerWidth,innerHeight);
     ps.forEach(p=>{ p.vy+=.45; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.c; x.globalAlpha=Math.max(0,1-f/110); x.fillRect(-p.s/2,-p.s/2,p.s,p.s); x.restore(); });
